@@ -142,9 +142,32 @@ type QuoteResponse = {
 | POST | `/api/bookings` | `{showId, seatIds, lockToken}` | `201`, send `Idempotency-Key` header |
 | GET | `/api/bookings` | | caller's bookings, newest first |
 | GET | `/api/bookings/{ref}` | | `BookingDetailDto` |
-| POST | `/api/bookings/{ref}/pay` | `{method: "CARD"\|"UPI"\|"WALLET", outcome?: "SUCCESS"\|"FAILURE"}` | idempotent |
+| POST | `/api/bookings/{ref}/pay` | `{method: "CARD"\|"UPI"\|"WALLET"\|"RAZORPAY", outcome?, razorpayOrderId?, razorpayPaymentId?, razorpaySignature?}` | idempotent |
+| POST | `/api/bookings/{ref}/razorpay-order` | | `RazorpayOrderDto`; owner only, hold must be live |
 | GET | `/api/bookings/{ref}/cancellation-quote` | | no side effects |
 | POST | `/api/bookings/{ref}/cancel` | `{reason?}` | `CancelResponse` |
+
+**Payments — public**
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/payments/config` | `{razorpayConfigured: boolean, razorpayKeyId: string\|null}` |
+
+```ts
+type RazorpayOrderDto = { orderId: string; amountPaise: number; currency: "INR"; keyId: string }
+```
+
+**Razorpay flow (when `razorpayConfigured=true`)**
+
+1. `POST /api/bookings/{ref}/razorpay-order` → order priced server-side from the booking
+2. open [Razorpay Checkout](https://checkout.razorpay.com/v1/checkout.js) with `{key, order_id, amount, currency}`
+3. Checkout handler returns `{razorpay_order_id, razorpay_payment_id, razorpay_signature}`
+4. `POST /api/bookings/{ref}/pay` with `{method: "RAZORPAY", razorpayOrderId, razorpayPaymentId, razorpaySignature}`
+   → the server re-verifies the HMAC signature **and** fetches the order from Razorpay to confirm
+   receipt/amount/status before a single seat flips to `BOOKED`. Tampered responses are rejected with `400`.
+
+When `razorpayConfigured=false`, fall back to the demo gateway: `pay` with
+`{method: "UPI"|"CARD"|"WALLET", outcome: "SUCCESS"|"FAILURE"}` (no money moves).
 
 ```ts
 type BookingDetailDto = {
@@ -181,6 +204,7 @@ type CancelResponse = { booking: BookingDetailDto; refund: RefundDto; message: s
 4. login/register if needed
 5. `POST /api/bookings` with `Idempotency-Key` → `PENDING_PAYMENT`
 6. `POST /api/bookings/{ref}/pay` → `CONFIRMED`, `tickets[]` now populated with `qrDataUrl`
+   (Razorpay: create the order first — see §6 — and pass the handler's signature triple)
 7. on navigating away / "clear selection" → `DELETE /api/locks/{token}`
 
 **Error codes you should handle**

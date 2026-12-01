@@ -96,11 +96,32 @@ variables if needed:
 | `MYSQL_PASSWORD` | `Mysql@2003` |
 | `JWT_SECRET` | dev secret (override in production) |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` |
+| `RAZORPAY_KEY_ID` | *(empty — demo gateway used instead)* |
+| `RAZORPAY_KEY_SECRET` | *(empty)* |
+
+**Razorpay (real payments).** Create API keys at
+[dashboard.razorpay.com → Settings → API Keys](https://dashboard.razorpay.com/app/keys) (start
+with **test keys**), then export them before booting:
+
+```powershell
+$env:RAZORPAY_KEY_ID = "rzp_test_xxxxxxxx"
+$env:RAZORPAY_KEY_SECRET = "xxxxxxxxxxxxxxxx"
+.\mvnw.cmd spring-boot:run
+```
+
+With both keys set, checkout switches to real Razorpay Checkout (UPI / cards / netbanking):
+the server creates the order priced from the booking, and before any seat flips to `BOOKED` it
+verifies the HMAC signature **and** re-fetches the order from Razorpay to confirm
+receipt/amount/status. With keys blank the app reports `razorpayConfigured=false` and the UI
+falls back to the demo gateway — no code changes either way.
 
 The database is created automatically and migrated by Flyway on first start
 (`src/main/resources/db/migration/V1__init_schema.sql`). A demo dataset — three accounts,
-two cinemas, three screens and four days of showtimes — is seeded on first run; disable it
-with `qwikticket.seed.enabled=false`.
+two cinemas, three screens and four days of showtimes — is seeded on first run; on every run
+an additive catalogue seed fills in the full 30-movie library (Marvel, Nolan, DC, anime,
+Hollywood, Bollywood) and three extra cinema owners (`owner3@qwikticket.dev` … `owner5@qwikticket.dev`,
+password `owner1234`) with their own theatres and showtimes. Disable both with
+`qwikticket.seed.enabled=false`.
 
 API is served at `http://localhost:8080`. The full contract is in [`API.md`](API.md).
 
@@ -110,6 +131,7 @@ API is served at `http://localhost:8080`. The full contract is in [`API.md`](API
 |---|---|---|
 | Customer | `user@qwikticket.dev` | `user1234` |
 | Cinema owner | `owner@qwikticket.dev` | `owner1234` |
+| Cinema owner | `owner2@qwikticket.dev` … `owner5@qwikticket.dev` | `owner1234` |
 | Admin | `admin@qwikticket.dev` | `admin1234` |
 
 ### 2. Frontend

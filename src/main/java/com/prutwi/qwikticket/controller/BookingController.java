@@ -53,6 +53,15 @@ public class BookingController {
         return bookingService.pay(CurrentUser.require().id(), ref, request);
     }
 
+    /**
+     * Creates the Razorpay order the Checkout widget is opened with. The amount
+     * is decided here from the booking, never from the client.
+     */
+    @PostMapping("/{ref}/razorpay-order")
+    public RazorpayOrderDto razorpayOrder(@PathVariable String ref) {
+        return bookingService.createRazorpayOrder(CurrentUser.require().id(), ref);
+    }
+
     /** "If I cancel now, exactly how much do I get back?" — no side effects. */
     @GetMapping("/{ref}/cancellation-quote")
     public CancellationQuoteDto cancellationQuote(@PathVariable String ref) {

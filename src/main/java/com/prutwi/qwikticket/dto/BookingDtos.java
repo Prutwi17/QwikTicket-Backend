@@ -22,11 +22,36 @@ public final class BookingDtos {
     ) {
     }
 
-    /** {@code outcome} lets the mock gateway be exercised for both paths. */
+    /**
+     * Demo gateway: {@code outcome} exercises both paths.
+     *
+     * <p>Razorpay: the three {@code razorpay*} fields come straight from the
+     * Checkout handler and are re-verified server-side (HMAC + order lookup)
+     * before the booking is confirmed — the client cannot fake a payment.
+     */
     public record PaymentRequest(
             @NotEmpty String method,
-            String outcome
+            String outcome,
+            String razorpayOrderId,
+            String razorpayPaymentId,
+            String razorpaySignature
     ) {
+        /** Demo-gateway constructor; Razorpay requests carry the handler fields. */
+        public PaymentRequest(String method, String outcome) {
+            this(method, outcome, null, null, null);
+        }
+
+        public boolean razorpay() {
+            return "RAZORPAY".equalsIgnoreCase(method);
+        }
+    }
+
+    /** What the checkout needs to know before rendering payment options. */
+    public record PaymentConfigDto(boolean razorpayConfigured, String razorpayKeyId) {
+    }
+
+    /** Server-created Razorpay order the Checkout widget is opened with. */
+    public record RazorpayOrderDto(String orderId, long amountPaise, String currency, String keyId) {
     }
 
     public record TicketDto(

@@ -51,6 +51,7 @@ public class BookingService {
     private final PricingService pricingService;
     private final SeatLockService seatLockService;
     private final TicketService ticketService;
+    private final RazorpayService razorpayService;
     private final SeatEventPublisher publisher;
     private final AppProperties props;
 
@@ -65,6 +66,7 @@ public class BookingService {
                           PricingService pricingService,
                           SeatLockService seatLockService,
                           TicketService ticketService,
+                          RazorpayService razorpayService,
                           SeatEventPublisher publisher,
                           AppProperties props) {
         this.bookingRepository = bookingRepository;
@@ -78,6 +80,7 @@ public class BookingService {
         this.pricingService = pricingService;
         this.seatLockService = seatLockService;
         this.ticketService = ticketService;
+        this.razorpayService = razorpayService;
         this.publisher = publisher;
         this.props = props;
     }
@@ -223,6 +226,28 @@ public class BookingService {
     // ---- paying ----------------------------------------------------------
 
     /**
+     * Opens a Razorpay order for a pending booking. The amount is taken from the
+     * booking (never from the client), and the booking ref becomes the receipt
+     * so {@code verifyPayment} can prove the order was ours.
+     */
+    @Transactional
+    public RazorpayOrderDto createRazorpayOrder(Long userId, String bookingRef) {
+        Booking booking = loadOwned(userId, bookingRef, false);
+        if (booking.getStatus() == BookingStatus.CONFIRMED) {
+            throw new BadRequestException("This booking is already paid.");
+        }
+        if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
+            throw new BadRequestException("This booking is " + statusWords(booking.getStatus()) + " and cannot be paid.");
+        }
+        if (booking.getHoldExpiresAt().isBefore(Instant.now())) {
+            throw new ConflictException("Your seat hold expired before payment completed. Please select again.");
+        }
+        String orderId = razorpayService.createOrder(booking);
+        long paise = booking.getTotalAmount().movePointRight(2).longValueExact();
+        return new RazorpayOrderDto(orderId, paise, "INR", razorpayService.keyId());
+    }
+
+    /**
      * Captures payment and confirms the booking.
      *
      * <p>Deliberately idempotent: calling it again on an already-confirmed booking
@@ -258,6 +283,16 @@ public class BookingService {
             paymentRepository.save(payment);
             bookingRepository.save(booking);
             return toDetail(booking);
+        }
+
+        // ---- real gateway: verify before a single seat flips ----------------
+        String providerRef = "MOCK-" + UUID.randomUUID();
+        if (request.razorpay()) {
+            // Throws (400/502/503) when the signature, the order, or the keys
+            // don't check out — nothing is captured and the hold stays live.
+            razorpayService.verifyPayment(booking,
+                    request.razorpayOrderId(), request.razorpayPaymentId(), request.razorpaySignature());
+            providerRef = request.razorpayPaymentId();
         }
 
         // ---- confirm: re-take the row locks and flip the grid ----
@@ -296,7 +331,7 @@ public class BookingService {
         seatLockService.consumeByToken(booking.getLockToken());
 
         payment.setStatus(PaymentStatus.SUCCEEDED);
-        payment.setProviderRef("MOCK-" + UUID.randomUUID());
+        payment.setProviderRef(providerRef);
         paymentRepository.save(payment);
 
         booking.setStatus(BookingStatus.CONFIRMED);

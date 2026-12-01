@@ -57,6 +57,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/locks/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/locks/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/pricing/quote").permitAll()
+                        // Payment capability (public key id only) — checkout asks
+                        // for it before deciding Razorpay vs demo gateway.
+                        .requestMatchers(HttpMethod.GET, "/api/payments/config").permitAll()
                         // Ticket QR is fetched with a long unguessable code
                         .requestMatchers(HttpMethod.GET, "/api/tickets/**").permitAll()
                         // --- ops ---------------------------------------------------

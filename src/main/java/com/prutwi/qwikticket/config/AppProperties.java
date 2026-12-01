@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * environment instead of being scattered through the code as magic numbers.
  */
 @ConfigurationProperties(prefix = "qwikticket")
-public record AppProperties(Jwt jwt, Booking booking, Cors cors) {
+public record AppProperties(Jwt jwt, Booking booking, Cors cors, Razorpay razorpay) {
 
     public record Jwt(String secret, long accessTokenTtlMinutes, long refreshTokenTtlDays) {
     }
@@ -24,5 +24,18 @@ public record AppProperties(Jwt jwt, Booking booking, Cors cors) {
     }
 
     public record Cors(String allowedOrigins) {
+    }
+
+    /**
+     * Razorpay checkout credentials. Both blank → the gateway is off and the API
+     * reports {@code razorpayConfigured=false} so the client falls back to the
+     * demo gateway. The key id is public by design (it ships to the browser);
+     * the key secret never leaves the server.
+     */
+    public record Razorpay(String keyId, String keySecret) {
+
+        public boolean configured() {
+            return keyId != null && !keyId.isBlank() && keySecret != null && !keySecret.isBlank();
+        }
     }
 }
